@@ -64,7 +64,7 @@ AI search runs on a worker thread. Search events are passed through a thread-saf
 
 ## 7. Virtual Points and Fairness
 
-The simulator has no deposits, stakes, cash conversion, or external gambling connections. Points are arbitrary session numbers used for a lesson-only showdown; they have no real-world value. Fold and check are always legal during an active hand, call requires at least one point, and raise requires at least three. The engine is authoritative about player ownership, affordability, and hand completion, so direct calls cannot spend more points than the player has or settle a hand twice.
+The simulator has no deposits, stakes, cash conversion, or external gambling connections. Chips are arbitrary session numbers used for a lesson-only showdown; they have no real-world value. Each hand posts a $10/$20 blind, tracks the amount each player has committed on the current street, and only offers call when chips are owed. A matched bet returns the player to check/raise options on the next street. The engine is authoritative about player ownership, turn order, affordability, and hand completion, so direct calls cannot spend more chips than the player has or settle a hand twice.
 
 ## 8. History and Evaluation
 
@@ -76,7 +76,7 @@ The pytest suite covers the 52-card deck, dealing, each major hand category, Ace
 
 ## 10. Limitations
 
-This is a teaching approximation, not a professional poker solver. It uses simplified four-action rounds and a hand-strength heuristic. Full combinatorial showdown probabilities and complete betting-game theory are intentionally outside the scope of CSE440. These limitations should be communicated when interpreting AI decisions.
+This is a teaching approximation, not a professional poker solver. It uses simplified heads-up betting rounds and a hand-strength heuristic; side pots and full combinatorial showdown probabilities are outside the scope of CSE440. These limitations should be communicated when interpreting AI decisions.
 
 ## 11. Conclusion
 

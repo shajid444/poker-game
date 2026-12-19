@@ -40,15 +40,18 @@ python -m pytest -q
 
 1. Select a difficulty.
 2. Start a new hand.
-3. Choose Fold, Check, Call, or Raise for the human player.
+3. Pay the $10 small blind, then call the $10 difference or raise; after the AI
+   matches, later streets begin with Check available.
 4. The AI searches in a background thread and selects the action with the highest modeled expected utility.
 5. The table progresses from preflop through flop, turn, and river.
 6. Export the collected history with CSV or JSON.
 
-Fold and check are always available during an active hand. Call costs one
-virtual point and raise costs three; the engine rejects actions the player
-cannot afford, even if an action is invoked outside the GUI. A hand can only
-be settled once.
+Each player starts with 1,000 virtual chips. The human posts a $10 small blind
+and the AI posts a $20 big blind. Call is shown with the exact amount owed;
+raises add at least $20 above the current bet. Stacks persist between hands,
+and starting a new hand before settling refunds the unfinished hand's
+contributions. The engine rejects actions that are unaffordable, out of turn,
+or inconsistent with the current bet.
 
 ## Project Layout
 

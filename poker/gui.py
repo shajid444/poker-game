@@ -146,7 +146,9 @@ class PokerApp(tk.Tk):
             self.stats, self.history, lambda: self._show_page("Statistics"))
         self.analysis_screen = AIAnalysisScreen(self.content)
         self._pages["AI Analysis"] = self.analysis_screen
-        self.statistics_screen = StatisticsScreen(self.content, self.stats)
+        self.statistics_screen = StatisticsScreen(
+            self.content, self.stats,
+            lambda: self._show_page("Play Game"))
         self._pages["Statistics"] = self.statistics_screen
         self.history_screen = HistoryScreen(self.content, self.history, self._export)
         self._pages["Game History"] = self.history_screen
@@ -206,7 +208,9 @@ class PokerApp(tk.Tk):
         })
         self._refresh_game()
 
-    def _human_action(self, action: str, raise_amount: int = 3) -> None:
+    def _human_action(
+        self, action: str, raise_amount: int = GameEngine.MIN_RAISE
+    ) -> None:
         if self.searching or self.hand_finished:
             return
         state = self.engine.state
@@ -227,10 +231,23 @@ class PokerApp(tk.Tk):
             "human_points": state.human.points,
             "pot": state.pot,
         })
-        if action == "fold":
-            self._finish_hand()
+        self._continue_after_action(state.hand_number)
+
+    def _continue_after_action(self, hand_number: int) -> None:
+        state = self.engine.state
+        if state is None or state.hand_number != hand_number:
             return
-        self._start_ai_search(state.hand_number)
+        if state.finished:
+            self._finish_hand()
+        elif state.next_actor == "ai":
+            self._start_ai_search(hand_number)
+        elif state.next_actor == "human":
+            self._refresh_game()
+        elif state.round_name == "river":
+            self._finish_hand()
+        else:
+            self.engine.advance_round()
+            self._refresh_game()
 
     def _start_ai_search(self, hand_number: int) -> None:
         state = self.engine.state
@@ -315,7 +332,10 @@ class PokerApp(tk.Tk):
             self._refresh_game()
             return
         self.latest_result = result
-        self.engine.apply_action(state.ai, result.action)
+        self.engine.apply_action(
+            state.ai, result.action,
+            raise_amount=self.engine.MIN_RAISE if result.action == "raise" else 0,
+        )
         game_screen = self._pages["Play Game"]
         assert isinstance(game_screen, GameScreen)
         game_screen.set_ai_result(result)
@@ -341,14 +361,7 @@ class PokerApp(tk.Tk):
             utility=result.utility)
         self.analysis_screen.set_result(result)
 
-        if result.action == "fold":
-            self._finish_hand()
-            return
-        if state.round_name == "river":
-            self._finish_hand()
-            return
-        self.engine.advance_round()
-        self._refresh_game()
+        self._continue_after_action(state.hand_number)
 
     def _finish_hand(self) -> None:
         if self.hand_finished:

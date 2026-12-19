@@ -395,15 +395,17 @@ class GameScreen(Page):
                                  lambda value=action: self._submit_action(value),
                                  color)
             self.action_buttons[action] = button
+        self.action_button_parent = controls
 
         tk.Label(controls, text="Raise $", bg="#050B10", fg="#E7EEF4",
                  font=(FONT, 9, "bold")).pack(side="left", padx=(8, 3))
-        self.raise_amount = tk.IntVar(value=3)
-        spin = tk.Spinbox(controls, from_=3, to=100, textvariable=self.raise_amount,
-                          width=4, justify="center", bg="#F3F3F3", fg="#111111",
-                          buttonbackground="#DDDDDD", relief="flat",
-                          font=(MONO_FONT, 10, "bold"))
-        spin.pack(side="left", padx=(0, 12), pady=8)
+        self.raise_amount = tk.IntVar(value=20)
+        self.raise_spin = tk.Spinbox(
+            controls, from_=20, to=1000, textvariable=self.raise_amount,
+            width=4, justify="center", bg="#F3F3F3", fg="#111111",
+            buttonbackground="#DDDDDD", relief="flat",
+            font=(MONO_FONT, 10, "bold"))
+        self.raise_spin.pack(side="left", padx=(0, 12), pady=8)
 
         self.tournament_button = make_button(
             controls, "Start Tournament", self.on_new_hand, "#8E42A1")
@@ -760,13 +762,33 @@ class GameScreen(Page):
             "river": "RIVER",
         }[state.round_name]
         self.stage_label.config(text=f"STAGE  ·  {stage_name}")
-        legal = self.legal_actions(state.human.points)
+        amount_to_call = state.amount_to_call(state.human)
+        legal = self.legal_actions(state.human.points, amount_to_call)
+        for action, button in self.action_buttons.items():
+            button.pack_forget()
+            if action in legal:
+                label = "Check" if action == "check" else action.title()
+                if action == "call":
+                    label = f"Call ${amount_to_call}"
+                button.config(text=label)
+                button.pack(side="left", padx=(0, 5), before=self.raise_spin)
+        self.raise_spin.config(
+            from_=GameScreen.MIN_RAISE,
+            to=max(GameScreen.MIN_RAISE,
+                   state.human.points - amount_to_call))
+        if self.raise_amount.get() < GameScreen.MIN_RAISE:
+            self.raise_amount.set(GameScreen.MIN_RAISE)
         for action, button in self.action_buttons.items():
             enabled = not finished and not searching and action in legal
             button.config(state="normal" if enabled else "disabled")
+        self.raise_spin.config(
+            state="normal" if not finished and not searching and "raise" in legal
+            else "disabled")
         self.new_button.config(state="disabled" if searching else "normal")
         available = [action.upper() for action in ("check", "call", "raise", "fold")
                      if action in legal]
+        if "call" in legal:
+            available[available.index("CALL")] = f"CALL ${amount_to_call}"
         if finished:
             available = []
         elif searching:
@@ -779,32 +801,42 @@ class GameScreen(Page):
         elif searching:
             next_step = "The AI is evaluating its response; the next stage begins when it acts."
         else:
-            next_step = (
-                "Choose CHECK (0 points), CALL (1 point), RAISE (3 points), or "
-                "FOLD (ends the hand). The AI responds after your action.")
+            if amount_to_call:
+                next_step = (
+                    f"Choose CALL (${amount_to_call}), RAISE (at least "
+                    f"${GameScreen.MIN_RAISE} more), or FOLD.")
+            else:
+                next_step = (
+                    f"Choose CHECK, RAISE (at least ${GameScreen.MIN_RAISE}), "
+                    "or FOLD.")
         if self.next_step_label is not None:
             self.next_step_label.config(text=next_step)
         if self.legal_hint_label is not None:
             unavailable = []
-            if "call" not in legal:
-                unavailable.append("CALL needs at least 1 virtual point")
+            if amount_to_call and "call" not in legal:
+                unavailable.append(f"CALL needs ${amount_to_call}")
             if "raise" not in legal:
-                unavailable.append("RAISE needs at least 3 virtual points")
+                unavailable.append(
+                    f"RAISE needs ${amount_to_call + GameScreen.MIN_RAISE}")
             hint = "  ·  ".join(unavailable) if unavailable else (
-                "CHECK is free  ·  CALL costs 1 point  ·  RAISE costs 3 points")
+                f"CHECK is free  ·  RAISE starts at ${GameScreen.MIN_RAISE}")
             self.legal_hint_label.config(text=hint)
         self.spinner_label.config(
             text=f"{spinner}  AI is evaluating available actions…" if searching else "")
         if searching:
             self.after(140, self._advance_spinner)
 
+    MIN_RAISE = 20
+
     @staticmethod
-    def legal_actions(points: int) -> set[str]:
-        """Return actions the current virtual-point game rules can honor."""
-        legal = {"fold", "check"}
-        if points >= 1:
+    def legal_actions(points: int, amount_to_call: int = 0) -> set[str]:
+        """Return actions the current chip stack can cover."""
+        legal = {"fold"}
+        if amount_to_call == 0:
+            legal.add("check")
+        elif points >= amount_to_call:
             legal.add("call")
-        if points >= 3:
+        if points >= amount_to_call + GameScreen.MIN_RAISE:
             legal.add("raise")
         return legal
 
@@ -1160,14 +1192,19 @@ class ChartPanel(Panel):
 
 
 class StatisticsScreen(Page):
-    def __init__(self, master, stats: PerformanceStats) -> None:
+    def __init__(self, master, stats: PerformanceStats, on_back) -> None:
         super().__init__(master)
         self.stats = stats
+        self.on_back = on_back
         self._build()
 
     def _build(self) -> None:
         header = tk.Frame(self, bg=COLORS["background"])
         header.pack(fill="x", pady=(0, 12))
+        self.back_button = ttk.Button(
+            header, text="← Back to Game", command=self.on_back,
+            style="Primary.TButton")
+        self.back_button.pack(side="right", pady=(8, 0))
         tk.Label(header, text="SESSION METRICS", bg=COLORS["background"],
                  fg=COLORS["emerald"], font=(FONT, 8, "bold")).pack(anchor="w")
         tk.Label(header, text="Statistics", bg=COLORS["background"],
